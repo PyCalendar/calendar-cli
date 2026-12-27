@@ -161,6 +161,29 @@ vtodo_txt_many = ['categories', 'comment', 'contact', 'resources']
 vcal_txt_one = ['location', 'description']
 vcal_txt_many = []
 
+def _split_categories(value):
+    return list(dict.fromkeys(item.strip() for item in value.split(',') if item.strip()))
+
+def _get_vtodo_categories(vtodo):
+    categories = []
+    for prop in vtodo.contents.get('categories', []):
+        values = [prop.value] if isinstance(prop.value, str) else prop.value
+        categories.extend(item.strip() for item in values if item.strip())
+    return list(dict.fromkeys(categories))
+
+def _set_vtodo_categories(vtodo, categories):
+    props = list(vtodo.contents.get('categories', []))
+    if not categories:
+        for prop in props:
+            vtodo.remove(prop)
+        return
+    if props:
+        for prop in props[1:]:
+            vtodo.remove(prop)
+        props[0].value = list(categories)
+    else:
+        vtodo.add('categories').value = list(categories)
+
 def niy(*args, **kwargs):
     if 'feature' in kwargs:
         raise NotImplementedError("This feature is not implemented yet: %(feature)s" % kwargs)
@@ -416,8 +439,13 @@ def todo_add(caldav_conn, args):
     for attr in vtodo_txt_many:
         val = getattr(args, 'set_'+attr)
         if val:
-            vals = val.split(',')
-            todo.add(attr, vals)
+            if attr == 'categories':
+                vals = _split_categories(val)
+                if vals:
+                    todo.add(attr, vals)
+            else:
+                vals = val.split(',')
+                todo.add(attr, vals)
 
     if args.alarm is not None:
         alarm = create_alarm(' '.join(args.summaryline), parse_time_delta(args.alarm))
@@ -522,9 +550,15 @@ def todo_select(caldav_conn, args):
             tasks = find_calendar(caldav_conn, args).todos()
     for attr in vtodo_txt_one + vtodo_txt_many: ## TODO: now we have _exact_ match on items in the the array attributes, and substring match on items that cannot be duplicated.  Does that make sense?  Probably not.
         if getattr(args, attr):
-            tasks = [x for x in tasks if hasattr(x.instance.vtodo, attr) and getattr(args, attr) in getattr(x.instance.vtodo, attr).value]
+            if attr == 'categories':
+                tasks = [x for x in tasks if getattr(args, attr) in _get_vtodo_categories(x.instance.vtodo)]
+            else:
+                tasks = [x for x in tasks if hasattr(x.instance.vtodo, attr) and getattr(args, attr) in getattr(x.instance.vtodo, attr).value]
         if getattr(args, 'no'+attr):
-            tasks = [x for x in tasks if not hasattr(x.instance.vtodo, attr)]
+            if attr == 'categories':
+                tasks = [x for x in tasks if not _get_vtodo_categories(x.instance.vtodo)]
+            else:
+                tasks = [x for x in tasks if not hasattr(x.instance.vtodo, attr)]
     if args.overdue:
         tasks = [x for x in tasks if hasattr(x.instance.vtodo, 'due') and _force_datetime(x.instance.vtodo.due.value, args) < _force_datetime(datetime.now(), args)]
     if args.hide_future:
@@ -561,16 +595,28 @@ def todo_edit(caldav_conn, args):
                     task.instance.vtodo.add(attr)
                 getattr(task.instance.vtodo, attr).value = getattr(args, 'set_'+attr)
         for attr in vtodo_txt_many:
-            if getattr(args, 'set_'+attr):
-                if not hasattr(task.instance.vtodo, attr):
-                    task.instance.vtodo.add(attr)
-                getattr(task.instance.vtodo, attr).value = [ getattr(args, 'set_'+attr) ]
+            val = getattr(args, 'set_'+attr)
+            if val:
+                if attr == 'categories':
+                    _set_vtodo_categories(task.instance.vtodo, _split_categories(val))
+                else:
+                    if not hasattr(task.instance.vtodo, attr):
+                        task.instance.vtodo.add(attr)
+                    getattr(task.instance.vtodo, attr).value = [ val ]
         for attr in vtodo_txt_many:
-            if getattr(args, 'add_'+attr):
-                if not hasattr(task.instance.vtodo, attr):
-                    task.instance.vtodo.add(attr)
-                    getattr(task.instance.vtodo, attr).value = []
-                getattr(task.instance.vtodo, attr).value.append(getattr(args, 'add_'+attr))
+            val = getattr(args, 'add_'+attr)
+            if val:
+                if attr == 'categories':
+                    updated = _get_vtodo_categories(task.instance.vtodo)
+                    for category in _split_categories(val):
+                        if category not in updated:
+                            updated.append(category)
+                    _set_vtodo_categories(task.instance.vtodo, updated)
+                else:
+                    if not hasattr(task.instance.vtodo, attr):
+                        task.instance.vtodo.add(attr)
+                        getattr(task.instance.vtodo, attr).value = []
+                    getattr(task.instance.vtodo, attr).value.append(val)
         if args.pdb:
             import pdb; pdb.set_trace()
             ## you may now access task.data to edit the raw ical, or
@@ -629,9 +675,8 @@ def todo_list(caldav_conn, args):
     elif args.list_categories:
         categories = set()
         for task in tasks:
-            if hasattr(task.instance.vtodo, 'categories'):
-                categories.update(task.instance.vtodo.categories.value)
-        for c in categories:
+            categories.update(_get_vtodo_categories(task.instance.vtodo))
+        for c in sorted(categories):
             print(c)
     else:
         for task in tasks:

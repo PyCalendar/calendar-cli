@@ -7,6 +7,18 @@ This file was introduced in v1.0.3, so no changelog exists for earlier changes.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `todo add --set-categories`, `todo edit --set-categories`, and
+  `todo edit --add-categories` now split comma-separated category lists, strip
+  surrounding whitespace, drop blank entries, and avoid duplicate categories.
+- `todo list --list-categories` and `todo --categories` now read and
+  deduplicate all `CATEGORIES` lines on a task instead of only the first line,
+  `todo --nocategories` treats blank `CATEGORIES` lines as uncategorized, and
+  `todo list --list-categories` prints categories in sorted order
+  (https://github.com/pycalendar/calendar-cli/issues/72).
+
 ## [1.0.3] - 2026-06-26
 
 Quite a bit of cleanup has been done, and I've added some of the scaffolding that I use for other projects (only details for the "user-facing" changes are included below).
