@@ -24,7 +24,6 @@ import pytz
 from datetime import datetime, timedelta, date
 from datetime import time as time_
 import dateutil.parser
-from dateutil.rrule import rrulestr
 from icalendar import Calendar,Event,Todo,Journal,Alarm
 from calendar_cli.config import interactive_config, config_section, read_config
 import vobject
@@ -661,41 +660,7 @@ def todo_complete(caldav_conn, args):
         raise ValueError("No caldav connection, aborting")
     tasks = todo_select(caldav_conn, args)
     for task in tasks:
-        if hasattr(task.instance.vtodo, 'rrule'):
-            rrule = rrulestr(task.instance.vtodo.rrule.value)
-            try:
-                next = rrule.after(datetime.now())
-            except TypeError: ## pesky problem with comparition of timestamps with and without tzinfo
-                next = rrule.after(datetime.now(tz=tzlocal.get_localzone()))
-            if next:
-                ## new_task is to be completed and we keep the original task open
-                completed_task = task.copy()
-                remaining_task = task
-
-                ## the remaining task should have recurrence id set to next start time, and range THISANDFUTURE
-                if hasattr(remaining_task.instance.vtodo, 'recurrence_id'):
-                    del remaining_task.instance.vtodo.recurrence_id
-                remaining_task.instance.vtodo.add('recurrence-id')
-                remaining_task.instance.vtodo.dtstart.value = next ## TODO: should be same type as dtstart (date or datetime)
-                remaining_task.instance.vtodo.recurrence_id.params['RANGE'] = [ 'THISANDFUTURE' ]
-                remaining_task.instance.vtodo.rrule
-                count_search = re.search(r'COUNT=(\d+)', completed_task.instance.vtodo.rrule.value)
-                if count_search:
-                    remaining_task.instance.vtodo.rrule.value = re.replace(r'COUNT=(\d+)', 'COUNT=%d' % int(count_search.group(1))-1)
-                remaining_task.save()
-
-                ## the completed task should have recurrence id set to current time
-                ## count in rrule should decrease
-                completed_task.instance.vtodo.remove(completed_task.instance.vtodo.rrule)
-                if hasattr(completed_task.instance.vtodo, 'recurrence_id'):
-                    del completed_task.instance.vtodo.recurrence_id
-                completed_task.instance.vtodo.add('recurrence-id')
-                completed_task.instance.vtodo.recurrence_id.value = datetime.now()
-                completed_task.instance.vtodo.dtstart.value = datetime.now()
-                completed_task.complete()
-
-                continue
-        task.complete()
+        task.complete(handle_rrule=True)
 
 
 def todo_delete(caldav_conn, args):

@@ -7,6 +7,17 @@ This file was introduced in v1.0.3, so no changelog exists for earlier changes.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `todo complete` no longer crashes on a recurring task
+  (https://github.com/PyCalendar/calendar-cli/issues/120). The caldav library
+  handles the recurrence now: it saves a completed copy of the task and moves
+  the recurring task to its next occurrence.
+
+### Changed
+- caldav 1.1.1 or newer is required.
+
 ## [1.0.3] - 2026-06-26
 
 Quite a bit of cleanup has been done, and I've added some of the scaffolding that I use for other projects (only details for the "user-facing" changes are included below).
